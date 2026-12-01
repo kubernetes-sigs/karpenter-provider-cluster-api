@@ -9,9 +9,10 @@ These instructions work best with the following versions and settings:
 
 | Component | Version |
 |-----------|---------|
-| karpenter-provider-cluster-api | 0.2.0 |
-| cluster-api | 1.10 |
-| kubernetes | 1.33 |
+| karpenter-provider-cluster-api | 0.3.0 |
+| cluster-api | 1.12 |
+| karpenter | 1.8 |
+| kubernetes | 1.34 |
 
 Karpenter is connected to Cluster API management with `--cluster-api-kubeconfig` flag.
 
@@ -38,7 +39,7 @@ You will need to build the binary for the Karpenter Cluster API provider. To do
 this you will need a few prerequisities:
 
 * make
-* Go language 1.22+
+* Go language 1.25+
 
 The next step is to clone this repository and navigate to the directory in
 a shell.
@@ -101,12 +102,14 @@ To engage Karpenter in the cluster you will need to create a NodePool, NodeClaim
 the minimum. For a deeper discussion of NodePools, NodeClaims and NodeClasses, please see the
 [Karpenter documentation on concepts](https://karpenter.sh/docs/concepts/).
 
-To apply these custom resources, run the following commands in the cluster that Karpenter will monitor.
+To properly configure a cluster for Karpenter, you will need to apply the custom resources for NodePool, NodeClaim,
+and ClusterAPINodeClass. If building from source, run the following commands from the root of the repository:
 ```
-kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/karpenter-provider-cluster-api/refs/heads/main/pkg/apis/crds/karpenter.cluster.x-k8s.io_clusterapinodeclasses.yaml
-kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/karpenter-provider-cluster-api/refs/heads/main/pkg/apis/crds/karpenter.sh_nodeclaims.yaml
-kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/karpenter-provider-cluster-api/refs/heads/main/pkg/apis/crds/karpenter.sh_nodepools.yaml
+kubectl apply -f pkg/apis/crds/karpenter.cluster.x-k8s.io_clusterapinodeclasses.yaml
+kubectl apply -f pkg/apis/crds/karpenter.sh_nodeclaims.yaml
+kubectl apply -f pkg/apis/crds/karpenter.sh_nodepools.yaml
 ```
+If you are installing from a release, please refer to the release artifacts for the custom resource manifests.
 
 The following are basic examples of the NodePool and ClusterAPINodeClass resources. In brief,
 the NodePool will match on any node that contains the well-known Kubernetes architecture label
