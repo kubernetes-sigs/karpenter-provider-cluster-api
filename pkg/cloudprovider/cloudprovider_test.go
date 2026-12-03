@@ -318,6 +318,88 @@ var _ = Describe("CloudProvider.GetInstanceTypes method", func() {
 	})
 })
 
+var _ = Describe("CloudProvider.IsDrifted method", func() {
+	var provider *CloudProvider
+	var machineDeployment *capiv1beta2.MachineDeployment
+
+	// createNodeClaim creates a NodeClass with the given upgrade manager, and a
+	// Machine in the given MachineSet, and returns a NodeClaim for that Machine.
+	createNodeClaim := func(upgradeManager v1alpha1.UpgradeManager, machineSetName string) *karpv1.NodeClaim {
+		nodeClass := &v1alpha1.ClusterAPINodeClass{}
+		nodeClass.Name = "default"
+		if upgradeManager != "" {
+			nodeClass.Spec.Upgrades = &v1alpha1.UpgradesSpec{ManagedBy: upgradeManager}
+		}
+		Expect(cl.Create(context.Background(), nodeClass)).To(Succeed())
+
+		machine := newMachine("m-1", "test-cluster", true)
+		machine.GetLabels()[capiv1beta2.MachineDeploymentNameLabel] = machineDeployment.Name
+		if machineSetName != "" {
+			machine.GetLabels()[capiv1beta2.MachineSetNameLabel] = machineSetName
+		}
+		Expect(cl.Create(context.Background(), machine)).To(Succeed())
+
+		nodeClaim := &karpv1.NodeClaim{}
+		nodeClaim.Name = "nodeclaim-1"
+		nodeClaim.Spec.NodeClassRef = &karpv1.NodeClassReference{Name: nodeClass.Name}
+		nodeClaim.Status.ProviderID = machine.Spec.ProviderID
+		return nodeClaim
+	}
+
+	BeforeEach(func() {
+		machineProvider := machine.NewDefaultProvider(context.Background(), cl)
+		machineDeploymentProvider := machinedeployment.NewDefaultProvider(context.Background(), cl)
+		provider = NewCloudProvider(context.Background(), cl, machineProvider, machineDeploymentProvider)
+
+		machineDeployment = newMachineDeployment("md-1", "test-cluster", true)
+		Expect(cl.Create(context.Background(), machineDeployment)).To(Succeed())
+		Expect(cl.Create(context.Background(), newMachineSet("ms-old", machineDeployment, "1"))).To(Succeed())
+		Expect(cl.Create(context.Background(), newMachineSet("ms-new", machineDeployment, "2"))).To(Succeed())
+	})
+
+	AfterEach(func() {
+		eventuallyDeleteAllOf(cl, &capiv1beta2.Machine{}, &capiv1beta2.MachineList{})
+		eventuallyDeleteAllOf(cl, &capiv1beta2.MachineSet{}, &capiv1beta2.MachineSetList{})
+		eventuallyDeleteAllOf(cl, &capiv1beta2.MachineDeployment{}, &capiv1beta2.MachineDeploymentList{})
+		eventuallyDeleteAllOf(cl, &v1alpha1.ClusterAPINodeClass{}, &v1alpha1.ClusterAPINodeClassList{})
+	})
+
+	It("does not report drift when upgrades are left to Cluster API by default", func() {
+		nodeClaim := createNodeClaim("", "ms-old")
+		reason, err := provider.IsDrifted(context.Background(), nodeClaim)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(reason).To(BeEmpty())
+	})
+
+	It("does not report drift when upgrades are managed by Cluster API", func() {
+		nodeClaim := createNodeClaim(v1alpha1.UpgradeManagerClusterAPI, "ms-old")
+		reason, err := provider.IsDrifted(context.Background(), nodeClaim)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(reason).To(BeEmpty())
+	})
+
+	It("reports drift when upgrades are managed by Karpenter and the Machine is in an old MachineSet", func() {
+		nodeClaim := createNodeClaim(v1alpha1.UpgradeManagerKarpenter, "ms-old")
+		reason, err := provider.IsDrifted(context.Background(), nodeClaim)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(reason).To(Equal(MachineSetDrifted))
+	})
+
+	It("does not report drift when upgrades are managed by Karpenter and the Machine is in the current MachineSet", func() {
+		nodeClaim := createNodeClaim(v1alpha1.UpgradeManagerKarpenter, "ms-new")
+		reason, err := provider.IsDrifted(context.Background(), nodeClaim)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(reason).To(BeEmpty())
+	})
+
+	It("does not report drift when the Machine has no MachineSet", func() {
+		nodeClaim := createNodeClaim(v1alpha1.UpgradeManagerKarpenter, "")
+		reason, err := provider.IsDrifted(context.Background(), nodeClaim)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(reason).To(BeEmpty())
+	})
+})
+
 var _ = Describe("CloudProvider.List method", func() {
 	var provider *CloudProvider
 
@@ -847,4 +929,21 @@ func newMachineDeployment(name string, clusterName string, karpenterMember bool)
 		APIGroup: "infrastructure.cluster.x-k8s.io", Kind: "DockerMachineTemplate", Name: name,
 	}
 	return machineDeployment
+}
+
+func newMachineSet(name string, machineDeployment *capiv1beta2.MachineDeployment, revision string) *capiv1beta2.MachineSet {
+	machineSet := &capiv1beta2.MachineSet{}
+	machineSet.SetName(name)
+	machineSet.SetNamespace(machineDeployment.Namespace)
+	machineSet.SetLabels(map[string]string{capiv1beta2.MachineDeploymentNameLabel: machineDeployment.Name})
+	machineSet.SetAnnotations(map[string]string{capiv1beta2.RevisionAnnotation: revision})
+	machineSet.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(machineDeployment, capiv1beta2.GroupVersion.WithKind("MachineDeployment"))})
+	machineSet.Spec.ClusterName = machineDeployment.Spec.ClusterName
+	machineSet.Spec.Template.Spec.ClusterName = machineDeployment.Spec.ClusterName
+	machineSet.Spec.Selector = metav1.LabelSelector{MatchLabels: map[string]string{capiv1beta2.MachineDeploymentNameLabel: machineDeployment.Name}}
+	machineSet.Spec.Template.Spec.Bootstrap = capiv1beta2.Bootstrap{DataSecretName: ptr.To("bootstrap-data")}
+	machineSet.Spec.Template.Spec.InfrastructureRef = capiv1beta2.ContractVersionedObjectReference{
+		APIGroup: "infrastructure.cluster.x-k8s.io", Kind: "DockerMachineTemplate", Name: name,
+	}
+	return machineSet
 }
