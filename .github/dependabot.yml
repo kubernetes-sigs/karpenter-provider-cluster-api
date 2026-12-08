@@ -9,6 +9,7 @@ updates:
       # We probably want to do special PRs to handle these dependency bumps.
       - dependency-name: sigs.k8s.io/karpenter
       - dependency-name: sigs.k8s.io/cluster-api
+      - dependency-name: sigs.k8s.io/controller-tools
     groups:
       k8s-go-deps:
         patterns:
@@ -18,6 +19,7 @@ updates:
         exclude-patterns:
           - "sigs.k8s.io/karpenter"
           - "sigs.k8s.io/cluster-api"
+          - "sigs.k8s.io/controller-tools"
       go-deps:
         patterns:
           - "*"
