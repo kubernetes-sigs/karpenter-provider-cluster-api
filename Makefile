@@ -98,10 +98,19 @@ image-push: image-build$(USE_DOCKER)
 
 .PHONY: manifests
 manifests: ## generate the provider CRD and copy the Karpenter core CRDs from sigs.k8s.io/karpenter (run 'make vendor' first)
+	find pkg/apis/crds charts/karpenter/crds -mindepth 1 -delete
 	$(CONTROLLER_GEN) crd paths="./pkg/apis/..." output:crd:artifacts:config=pkg/apis/crds
 	cp $(KARPENTER_CORE_DIR)/pkg/apis/crds/*.yaml pkg/apis/crds/
 	chmod u+w pkg/apis/crds/*.yaml
 	cp pkg/apis/crds/*.yaml charts/karpenter/crds/
+
+.PHONY: verify-manifests
+verify-manifests: manifests ## verify that the committed CRDs match 'make manifests' (run 'make vendor' first)
+	@if [ -n "$$(git status --porcelain -- pkg/apis/crds charts/karpenter/crds)" ]; then \
+		echo "CRDs are out of date, run 'make vendor manifests' and commit the result:"; \
+		git status --porcelain -- pkg/apis/crds charts/karpenter/crds; \
+		exit 1; \
+	fi
 
 .PHONY: test
 test: vendor unit ## vendor the dependencies and run unit tests
