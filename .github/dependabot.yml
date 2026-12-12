@@ -6,27 +6,13 @@ updates:
     schedule:
       interval: "weekly"
     ignore:
-      # We probably want to do special PRs to handle these dependency bumps.
-      - dependency-name: sigs.k8s.io/karpenter
-      - dependency-name: sigs.k8s.io/cluster-api
-      - dependency-name: sigs.k8s.io/controller-tools
+      # Bumped manually to keep k8s, Cluster API and Karpenter in sync.
+      - dependency-name: "k8s.io/*"
+      - dependency-name: "sigs.k8s.io/*"
     groups:
-      k8s-go-deps:
-        patterns:
-          - "k8s.io/*"
-          - "sigs.k8s.io/*"
-          - "knative.dev/*"
-        exclude-patterns:
-          - "sigs.k8s.io/karpenter"
-          - "sigs.k8s.io/cluster-api"
-          - "sigs.k8s.io/controller-tools"
       go-deps:
         patterns:
           - "*"
-        exclude-patterns:
-          - "k8s.io/*"
-          - "sigs.k8s.io/*"
-          - "knative.dev/*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
