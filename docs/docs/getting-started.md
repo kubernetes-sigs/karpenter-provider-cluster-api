@@ -39,7 +39,7 @@ You will need to build the binary for the Karpenter Cluster API provider. To do
 this you will need a few prerequisities:
 
 * make
-* Go language 1.26.10+
+* Go language 1.26.12+
 
 The next step is to clone this repository and navigate to the directory in
 a shell.
